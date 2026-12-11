@@ -111,27 +111,32 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
   }
 
   const attempt = async (): Promise<SubagentResult> => {
-    const handle = await spawnPromise
-    const { exitCode, signal: exitSignal } = await handle.done
-    const events = parseEvents(handle.collected.stdout?.readFrom(0).text ?? '')
-    const textEvents = events.filter(
-      event => (event.type === 'text' || event.type === 'step_finish') && typeof event.text === 'string',
-    )
-    const lastText = textEvents.at(-1)?.text as string | undefined
-    output = lastText === undefined ? [] : [{ type: 'text', text: lastText }]
-    const errorEvent = events.find(event => event.type === 'error')
-    const processFault = exitCode !== 0 || exitSignal !== null
-      ? `subagent-opencode: child exited with code ${String(exitCode)} signal ${String(exitSignal)}`
-      : undefined
-    diagnostic = errorEvent !== undefined
-      ? String(errorEvent.error ?? 'OpenCode child error')
-      : processFault
-    const completed = exitCode === 0 && exitSignal === null && errorEvent === undefined
-      && events.some(event => event.type === 'step_finish' && event.reason === 'stop')
-    return {
-      output,
-      ...diagnostic === undefined ? {} : { diagnostic },
-      stopReason: completed ? 'completed' : 'error',
+    try {
+      const handle = await spawnPromise
+      const { exitCode, signal: exitSignal } = await handle.done
+      const events = parseEvents(handle.collected.stdout?.readFrom(0).text ?? '')
+      const textEvents = events.filter(
+        event => (event.type === 'text' || event.type === 'step_finish') && typeof event.text === 'string',
+      )
+      const lastText = textEvents.at(-1)?.text as string | undefined
+      output = lastText === undefined ? [] : [{ type: 'text', text: lastText }]
+      const errorEvent = events.find(event => event.type === 'error')
+      const processFault = exitCode !== 0 || exitSignal !== null
+        ? `subagent-opencode: child exited with code ${String(exitCode)} signal ${String(exitSignal)}`
+        : undefined
+      diagnostic = errorEvent !== undefined
+        ? String(errorEvent.error ?? 'OpenCode child error')
+        : processFault
+      const completed = exitCode === 0 && exitSignal === null && errorEvent === undefined
+        && events.some(event => event.type === 'step_finish' && event.reason === 'stop')
+      return {
+        output,
+        ...diagnostic === undefined ? {} : { diagnostic },
+        stopReason: completed ? 'completed' : 'error',
+      }
+    } catch (error) {
+      diagnostic = `subagent-opencode: child attempt failed: ${error instanceof Error ? error.message : String(error)}`
+      throw error
     }
   }
 

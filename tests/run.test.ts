@@ -141,6 +141,22 @@ describe('OpenCode child runner', () => {
     expect(result.diagnostic).toContain('SIGTERM')
   })
 
+  it('reports a subprocess rejection in the diagnostic', async () => {
+    const spawn = async (): Promise<SpawnHandle> => ({
+      done: Promise.reject(new Error('spawn exploded')),
+      collected: {
+        stdout: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+        stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+      },
+      terminate: vi.fn(async () => {}),
+      waitForExit: async () => {},
+    })
+    const run = await startOpenCodeRun(request(), makeDeps(spawn))
+    const result = await run.result
+    expect(result.stopReason).toBe('error')
+    expect(result.diagnostic).toContain('spawn exploded')
+  })
+
   it('rejects a non text prompt before spawn', async () => {
     const { spawn, calls } = makeSpawn([])
     await expect(startOpenCodeRun(
