@@ -65,7 +65,7 @@ class OpenCodeProvider implements SubagentProviderLike {
 
   async start(request: ResolvedSubagentStartRequest): Promise<SubagentRun> {
     const deps: RunDeps = {
-      spawn: spawnSpec => this.ctx.subprocess.spawn(spawnSpec as never) as never,
+      spawn: async spawnSpec => this.ctx.subprocess.spawn(spawnSpec),
       assertUsableCwd,
       settleRunResult,
       subprocessRunHandle,

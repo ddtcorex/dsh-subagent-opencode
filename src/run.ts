@@ -1,4 +1,5 @@
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import type {
   ResolvedSubagentStartRequest,
   SubagentResult,
@@ -17,25 +18,9 @@ interface OpenCodeEvent {
   reason?: unknown
 }
 
-export interface SpawnCall {
-  command: string
-  argv: string[]
-  cwd: string
-  env: Record<string, string>
-  signal: AbortSignal
-  graceMs: number
-  stdio: { stdin: 'ignore'; stdout: { maxBytes: number }; stderr: { maxBytes: number } }
-}
+export type SpawnCall = SubprocessSpawnSpec
 
-export interface SpawnHandle {
-  done: Promise<{ exitCode: number | null; signal: string | null }>
-  collected: {
-    stdout?: { readFrom(offset: number): string }
-    stderr?: { readFrom(offset: number): string }
-  }
-  terminate(): Promise<void>
-  waitForExit(): Promise<void>
-}
+export type SpawnHandle = Pick<SubprocessHandle, 'done' | 'collected' | 'terminate' | 'waitForExit'>
 
 export type SpawnFn = (call: SpawnCall) => Promise<SpawnHandle>
 
@@ -84,7 +69,7 @@ function parseEvents(stdout: string): OpenCodeEvent[] {
 export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunDeps): Promise<SubagentRun> {
   const cwd = deps.assertUsableCwd('subagent-opencode', 'child cwd', request.cwd)
   const prompt = extractPrompt(request)
-  const argv = ['run', '--format', 'json', '--archived', '--standalone']
+  const argv = [request.command ?? 'opencode', 'run', '--format', 'json', '--archived', '--standalone']
   if (request.model) argv.push('--model', request.model)
   if (request.agent) argv.push('--agent', request.agent)
   if (request.autoApprove !== false) argv.push('--auto')
@@ -92,7 +77,6 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
 
   const graceMs = request.disposeGraceMs ?? 3000
   const spawnPromise = deps.spawn({
-    command: request.command ?? 'opencode',
     argv,
     cwd,
     env: request.env ?? {},
@@ -107,7 +91,7 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
   let termination: Promise<void> | undefined
 
   const terminateChild = (): Promise<void> => {
-    termination ??= spawnPromise.then(handle => handle.terminate()).catch(() => {})
+    termination ??= spawnPromise.then(handle => { handle.terminate() }).catch(() => {})
     return termination
   }
 
@@ -121,7 +105,7 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
   const attempt = async (): Promise<SubagentResult> => {
     const handle = await spawnPromise
     const { exitCode } = await handle.done
-    const events = parseEvents(handle.collected.stdout?.readFrom(0) ?? '')
+    const events = parseEvents(handle.collected.stdout?.readFrom(0).text ?? '')
     const textEvents = events.filter(
       event => (event.type === 'text' || event.type === 'step_finish') && typeof event.text === 'string',
     )

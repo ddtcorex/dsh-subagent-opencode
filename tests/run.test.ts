@@ -16,7 +16,10 @@ function makeSpawn(lines: string[], exitCode = 0) {
     calls.push(call)
     return {
       done: Promise.resolve({ exitCode, signal: null }),
-      collected: { stdout: { readFrom: () => lines.join('\n') }, stderr: { readFrom: () => '' } },
+      collected: {
+        stdout: { readFrom: () => ({ text: lines.join('\n'), nextOffset: 0, lossy: false }) },
+        stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+      },
       terminate,
       waitForExit: async () => {},
     }
@@ -57,7 +60,7 @@ describe('OpenCode child runner', () => {
     const result = await run.result
     expect(result.stopReason).toBe('completed')
     expect(calls).toHaveLength(1)
-    expect(calls[0]?.argv).toEqual(['run', '--format', 'json', '--archived', '--standalone', '--auto', 'Reply OK'])
+    expect(calls[0]?.argv).toEqual(['opencode', 'run', '--format', 'json', '--archived', '--standalone', '--auto', 'Reply OK'])
     expect(calls[0]?.cwd).toBe(process.cwd())
     expect(calls[0]?.env).toEqual({ FOO: 'bar' })
     expect(calls[0]?.graceMs).toBe(3000)
@@ -68,7 +71,7 @@ describe('OpenCode child runner', () => {
     const { spawn, calls } = makeSpawn([stop('ok')])
     await startOpenCodeRun(request({ model: 'deepseek-v4', agent: 'plan', env: {} }), makeDeps(spawn))
     expect(calls[0]?.argv).toEqual([
-      'run', '--format', 'json', '--archived', '--standalone',
+      'opencode', 'run', '--format', 'json', '--archived', '--standalone',
       '--model', 'deepseek-v4', '--agent', 'plan', '--auto', 'Reply OK',
     ])
   })
@@ -99,12 +102,15 @@ describe('OpenCode child runner', () => {
     const done = new Promise<{ exitCode: number | null; signal: string | null }>(resolve => {
       finish = () => resolve({ exitCode: null, signal: 'SIGTERM' })
     })
-    const terminate = vi.fn(async () => { finish() })
+    const terminate = vi.fn(() => { finish() })
     const spawn = vi.fn(async (): Promise<SpawnHandle> => ({
       done,
-      collected: { stdout: { readFrom: () => '' }, stderr: { readFrom: () => '' } },
+      collected: {
+        stdout: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+        stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
+      },
       terminate,
-      waitForExit: async () => {},
+      waitForExit: async () => true,
     }))
     const run = await startOpenCodeRun(request({ signal: controller.signal }), makeDeps(spawn))
     controller.abort()
