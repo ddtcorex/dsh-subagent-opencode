@@ -67,6 +67,9 @@ function parseEvents(stdout: string): OpenCodeEvent[] {
 }
 
 export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunDeps): Promise<SubagentRun> {
+  if (request.signal.aborted) {
+    throw new Error('subagent-opencode: request was aborted before startup')
+  }
   const cwd = deps.assertUsableCwd('subagent-opencode', 'child cwd', request.cwd)
   const prompt = extractPrompt(request)
   const argv = [request.command ?? 'opencode', 'run', '--format', 'json', '--archived', '--standalone']
@@ -76,11 +79,12 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
   argv.push(prompt)
 
   const graceMs = request.disposeGraceMs ?? 3000
+  const runController = new AbortController()
   const spawnPromise = deps.spawn({
     argv,
     cwd,
     env: request.env ?? {},
-    signal: request.signal,
+    signal: runController.signal,
     graceMs,
     stdio: { stdin: 'ignore', stdout: { maxBytes: MAX_STDOUT_BYTES }, stderr: { maxBytes: MAX_STDERR_BYTES } },
   })
@@ -99,12 +103,16 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
     cancelled = true
     void terminateChild()
   }
-  request.signal.addEventListener('abort', onAbort, { once: true })
-  if (request.signal.aborted) onAbort()
+  const requestCancel = (): void => {
+    cancelled = true
+    if (!runController.signal.aborted) {
+      runController.abort(new Error('subagent-opencode: run cancelled locally'))
+    }
+  }
 
   const attempt = async (): Promise<SubagentResult> => {
     const handle = await spawnPromise
-    const { exitCode } = await handle.done
+    const { exitCode, signal: exitSignal } = await handle.done
     const events = parseEvents(handle.collected.stdout?.readFrom(0).text ?? '')
     const textEvents = events.filter(
       event => (event.type === 'text' || event.type === 'step_finish') && typeof event.text === 'string',
@@ -112,10 +120,13 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
     const lastText = textEvents.at(-1)?.text as string | undefined
     output = lastText === undefined ? [] : [{ type: 'text', text: lastText }]
     const errorEvent = events.find(event => event.type === 'error')
-    diagnostic = errorEvent === undefined
-      ? undefined
-      : String(errorEvent.error ?? 'OpenCode child error')
-    const completed = exitCode === 0 && errorEvent === undefined
+    const processFault = exitCode !== 0 || exitSignal !== null
+      ? `subagent-opencode: child exited with code ${String(exitCode)} signal ${String(exitSignal)}`
+      : undefined
+    diagnostic = errorEvent !== undefined
+      ? String(errorEvent.error ?? 'OpenCode child error')
+      : processFault
+    const completed = exitCode === 0 && exitSignal === null && errorEvent === undefined
       && events.some(event => event.type === 'step_finish' && event.reason === 'stop')
     return {
       output,
@@ -129,16 +140,16 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
     collectOutput: () => output,
     collectDiagnostic: () => diagnostic,
     cancelled: () => cancelled,
-    signal: request.signal,
+    signal: runController.signal,
     onAbort,
   })
 
   return deps.subprocessRunHandle({
     id: deps.brandString<SessionId>(deps.randomUUID()),
     result,
-    signal: request.signal,
+    signal: runController.signal,
     onAbort,
-    requestCancel: () => { cancelled = true },
+    requestCancel,
     teardown: async () => {
       await terminateChild()
       const handle = await spawnPromise
