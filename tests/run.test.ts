@@ -9,13 +9,13 @@ function textPrompt(text = 'Reply OK'): TextBlock[] {
   return [{ type: 'text', text }]
 }
 
-function makeSpawn(lines: string[], exitCode = 0) {
+function makeSpawn(lines: string[], exitCode = 0, signal: string | null = null) {
   const calls: SpawnCall[] = []
   const terminate = vi.fn(async () => {})
   const spawn = async (call: SpawnCall): Promise<SpawnHandle> => {
     calls.push(call)
     return {
-      done: Promise.resolve({ exitCode, signal: null }),
+      done: Promise.resolve({ exitCode, signal }),
       collected: {
         stdout: { readFrom: () => ({ text: lines.join('\n'), nextOffset: 0, lossy: false }) },
         stderr: { readFrom: () => ({ text: '', nextOffset: 0, lossy: false }) },
@@ -96,8 +96,7 @@ describe('OpenCode child runner', () => {
     expect(result.stopReason).toBe('error')
   })
 
-  it('maps cancellation to aborted and disposes idempotently', async () => {
-    const controller = new AbortController()
+  it('maps explicit disposal to aborted and disposes idempotently', async () => {
     let finish!: () => void
     const done = new Promise<{ exitCode: number | null; signal: string | null }>(resolve => {
       finish = () => resolve({ exitCode: null, signal: 'SIGTERM' })
@@ -112,13 +111,34 @@ describe('OpenCode child runner', () => {
       terminate,
       waitForExit: async () => true,
     }))
-    const run = await startOpenCodeRun(request({ signal: controller.signal }), makeDeps(spawn))
-    controller.abort()
+    const run = await startOpenCodeRun(request(), makeDeps(spawn))
+    await run.dispose()
     const result = await run.result
     expect(result.stopReason).toBe('aborted')
     await run.dispose()
     await run.dispose()
     expect(terminate).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets an activated child finish when the parent request signal aborts', async () => {
+    const controller = new AbortController()
+    const { spawn, terminate } = makeSpawn([
+      JSON.stringify({ type: 'text', text: 'late OK' }),
+      stop('late OK'),
+    ])
+    const run = await startOpenCodeRun(request({ signal: controller.signal }), makeDeps(spawn))
+    controller.abort()
+    const result = await run.result
+    expect(result.stopReason).toBe('completed')
+    expect(terminate).not.toHaveBeenCalled()
+  })
+
+  it('reports an abnormal process termination in the diagnostic', async () => {
+    const { spawn } = makeSpawn([], 0, 'SIGTERM')
+    const run = await startOpenCodeRun(request(), makeDeps(spawn))
+    const result = await run.result
+    expect(result.stopReason).toBe('error')
+    expect(result.diagnostic).toContain('SIGTERM')
   })
 
   it('rejects a non text prompt before spawn', async () => {
