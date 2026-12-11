@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { describe, expect, it, vi } from 'vitest'
+import { parse } from 'yaml'
 import { apply, Config, inject, name, type SubagentProviderLike } from '../src/index.ts'
 
 function mockCtx() {
@@ -48,13 +50,29 @@ describe('OpenCode subagent bundle', () => {
     expect(() => apply(ctx as never, { ...Config({}), disposeGraceMs: 0 })).toThrow(/disposeGraceMs/)
   })
 
+  it('rejects negative, non finite and overwide dispose grace', () => {
+    const { ctx } = mockCtx()
+    for (const disposeGraceMs of [-1, Number.NaN, Number.POSITIVE_INFINITY, MAX_TIMER_DELAY_MS + 1]) {
+      expect(() => apply(ctx as never, { ...Config({}), disposeGraceMs })).toThrow(/disposeGraceMs/)
+    }
+  })
+
   it('declares both host rows with the pinned tool config', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-    expect(patch).toContain('id: subagent-opencode')
-    expect(patch).toContain('id: tool-subagent-opencode')
-    expect(patch).toContain('provider: opencode')
-    expect(patch).toContain('toolName: subagent_opencode')
-    expect(patch).toContain('maxDepth: provider-managed')
+    const rows = parse(patch) as Array<{
+      insert: Array<{ id: string; name: string; config?: Record<string, unknown> }>
+    }>
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.insert.map(row => row.id)).toEqual(['subagent-opencode', 'tool-subagent-opencode'])
+    const provider = rows[0]?.insert[0]
+    const tool = rows[0]?.insert[1]
+    expect(provider?.name).toBe('@ddtcorex/dsh-subagent-opencode')
+    expect(provider?.config).toEqual({ command: 'opencode' })
+    expect(tool?.config).toEqual({
+      provider: 'opencode',
+      toolName: 'subagent_opencode',
+      maxDepth: 'provider-managed',
+    })
     expect(patch).not.toMatch(/\/home\//)
   })
 })
