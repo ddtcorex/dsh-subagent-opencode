@@ -16,6 +16,18 @@ interface OpenCodeEvent {
   text?: unknown
   error?: unknown
   reason?: unknown
+  part?: {
+    text?: unknown
+    error?: unknown
+    reason?: unknown
+  }
+}
+
+type OpenCodeEventField = 'text' | 'error' | 'reason'
+
+function eventValue(event: OpenCodeEvent, field: OpenCodeEventField): unknown {
+  const direct = event[field]
+  return direct === undefined ? event.part?.[field] : direct
 }
 
 export type SpawnCall = SubprocessSpawnSpec
@@ -116,9 +128,10 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
       const { exitCode, signal: exitSignal } = await handle.done
       const events = parseEvents(handle.collected.stdout?.readFrom(0).text ?? '')
       const textEvents = events.filter(
-        event => (event.type === 'text' || event.type === 'step_finish') && typeof event.text === 'string',
+        event => (event.type === 'text' || event.type === 'step_finish') && typeof eventValue(event, 'text') === 'string',
       )
-      const lastText = textEvents.at(-1)?.text as string | undefined
+      const lastEvent = textEvents.at(-1)
+      const lastText = lastEvent === undefined ? undefined : eventValue(lastEvent, 'text') as string
       output = lastText === undefined ? [] : [{ type: 'text', text: lastText }]
       const errorEvent = events.find(event => event.type === 'error')
       const stepFinish = events.slice().reverse().find(event => event.type === 'step_finish')
@@ -126,12 +139,12 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
         ? `subagent-opencode: child exited with code ${String(exitCode)} signal ${String(exitSignal)}`
         : undefined
       const completed = exitCode === 0 && exitSignal === null && errorEvent === undefined
-        && stepFinish?.reason === 'stop'
+        && (stepFinish === undefined ? false : eventValue(stepFinish, 'reason') === 'stop')
       const finishFault = completed || stepFinish === undefined
         ? undefined
-        : `subagent-opencode: step finish reason ${String(stepFinish.reason ?? 'unknown')}`
+        : `subagent-opencode: step finish reason ${String(eventValue(stepFinish, 'reason') ?? 'unknown')}`
       diagnostic = errorEvent !== undefined
-        ? String(errorEvent.error ?? 'OpenCode child error')
+        ? String(eventValue(errorEvent, 'error') ?? 'OpenCode child error')
         : processFault ?? finishFault
       return {
         output,
