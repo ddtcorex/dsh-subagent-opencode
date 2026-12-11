@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode subagent",
+    "description": "Delegate one task to the OpenCode CLI using its own configuration and authentication."
+  }
+}
