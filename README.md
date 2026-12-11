@@ -6,7 +6,7 @@ The provider registers under the name `opencode`. It starts `opencode run` with 
 
 ## Install
 
-Install the exact version that matches the running harness, never a moving dist-tag. The profile patch supplies the absolute CLI path in a private configuration row; the published package defaults to the bare command name.
+Install the exact version that matches the running harness, never a moving dist-tag. The bundle patch declares two Host rows: `subagent-opencode` and `tool-subagent-opencode`. The tool delegates through provider `opencode` with tool name `subagent_opencode`. The profile owner overrides the bare command default with the absolute CLI path in a private row.
 
 ## Configuration
 
