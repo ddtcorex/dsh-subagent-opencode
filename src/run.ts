@@ -121,14 +121,18 @@ export async function startOpenCodeRun(request: OpenCodeStartRequest, deps: RunD
       const lastText = textEvents.at(-1)?.text as string | undefined
       output = lastText === undefined ? [] : [{ type: 'text', text: lastText }]
       const errorEvent = events.find(event => event.type === 'error')
+      const stepFinish = events.slice().reverse().find(event => event.type === 'step_finish')
       const processFault = exitCode !== 0 || exitSignal !== null
         ? `subagent-opencode: child exited with code ${String(exitCode)} signal ${String(exitSignal)}`
         : undefined
+      const completed = exitCode === 0 && exitSignal === null && errorEvent === undefined
+        && stepFinish?.reason === 'stop'
+      const finishFault = completed || stepFinish === undefined
+        ? undefined
+        : `subagent-opencode: step finish reason ${String(stepFinish.reason ?? 'unknown')}`
       diagnostic = errorEvent !== undefined
         ? String(errorEvent.error ?? 'OpenCode child error')
-        : processFault
-      const completed = exitCode === 0 && exitSignal === null && errorEvent === undefined
-        && events.some(event => event.type === 'step_finish' && event.reason === 'stop')
+        : processFault ?? finishFault
       return {
         output,
         ...diagnostic === undefined ? {} : { diagnostic },
