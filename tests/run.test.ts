@@ -76,6 +76,17 @@ describe('OpenCode child runner', () => {
     ])
   })
 
+  it('reads text and stop reason from real OpenCode part payloads', async () => {
+    const { spawn } = makeSpawn([
+      JSON.stringify({ type: 'text', part: { type: 'text', text: 'REAL_OK' } }),
+      JSON.stringify({ type: 'step_finish', part: { type: 'step-finish', reason: 'stop', text: 'REAL_OK' } }),
+    ])
+    const run = await startOpenCodeRun(request(), makeDeps(spawn))
+    const result = await run.result
+    expect(result.stopReason).toBe('completed')
+    expect((result.output as TextBlock[])[0]?.text).toBe('REAL_OK')
+  })
+
   it('maps an error event to error without forwarding tool payloads', async () => {
     const huge = 'x'.repeat(5000)
     const { spawn } = makeSpawn([
