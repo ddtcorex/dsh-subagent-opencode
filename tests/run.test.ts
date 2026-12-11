@@ -157,6 +157,17 @@ describe('OpenCode child runner', () => {
     expect(result.diagnostic).toContain('spawn exploded')
   })
 
+  it('reports a non-stop step finish reason in the diagnostic', async () => {
+    const { spawn } = makeSpawn([
+      JSON.stringify({ type: 'text', text: 'partial' }),
+      JSON.stringify({ type: 'step_finish', reason: 'error', text: 'partial' }),
+    ])
+    const run = await startOpenCodeRun(request(), makeDeps(spawn))
+    const result = await run.result
+    expect(result.stopReason).toBe('error')
+    expect(result.diagnostic).toContain('error')
+  })
+
   it('rejects a non text prompt before spawn', async () => {
     const { spawn, calls } = makeSpawn([])
     await expect(startOpenCodeRun(
