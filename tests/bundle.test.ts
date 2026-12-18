@@ -78,10 +78,10 @@ describe('OpenCode subagent bundle', () => {
 })
 
 describe('runtime compatibility', () => {
-  it('declares engines.dsh on the same line as the exact dsh peers', () => {
+  it('declares engines.dsh on the same line as the dsh peers', () => {
     // The host refuses the whole bundle when engines.dsh misses the runtime, so a
     // peer bump that leaves this range behind disables the plugin at boot.
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    expect(pkg.engines.dsh).toBe(`^${pkg.peerDependencies['@deepseek-ai/dsh-brand']}`)
+    expect(pkg.engines.dsh).toBe(pkg.peerDependencies['@deepseek-ai/dsh-brand'])
   })
 })

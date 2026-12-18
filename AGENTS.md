@@ -8,7 +8,7 @@ Published as `@ddtcorex/dsh-subagent-opencode`. This is a Host side DSH bundle t
 
 - Never edit the DSH runtime source under the install prefix. Changes belong here or in a private profile patch.
 - Keep absolute home paths, account names, credentials and client material out of this repository. The private profile supplies the local CLI path.
-- Pin DSH peer versions to the runtime version being supported. Never install from `latest` or `alpha` when an exact version matches the runtime.
+- Declare DSH 0.3.x as a range, not exact pins: every `@deepseek-ai/dsh-*` peer and `engines.dsh` are `>=0.3.0-0 <0.4.0-0`, and the cordis peer is `~4.2.0`. Never install from `latest` or `alpha`.
 - The provider is external and one shot. Do not advertise start capabilities it cannot honor.
 - Parse only the JSONL fields the provider consumes. Never forward tool payloads or raw stderr into a subagent result.
 - Tests use an injected subprocess stub. A model call is not part of the local gate.
