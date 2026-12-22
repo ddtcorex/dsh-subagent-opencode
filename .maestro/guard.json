@@ -1,0 +1,7 @@
+{
+  "verify": [
+    "corepack pnpm verify",
+    "corepack pnpm build",
+    "corepack pnpm test"
+  ]
+}
