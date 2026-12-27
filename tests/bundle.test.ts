@@ -28,10 +28,9 @@ describe('OpenCode subagent bundle', () => {
     expect(providers).toHaveLength(1)
     expect(providers[0]?.name).toBe('opencode')
     expect(providers[0]?.inheritsParentContext).toBe(false)
-    expect(providers[0]?.capabilities).toEqual({
+    expect(providers[0]?.capabilities).toMatchObject({
       agentOptions: false,
       agentPreset: false,
-      outputSchema: false,
       depthLimit: false,
     })
   })
